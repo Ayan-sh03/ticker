@@ -1,0 +1,10 @@
+# Three API processes behind one edge, for the scale tests.
+# Load it on top of the default stack:
+#   docker compose -f compose.yaml -f compose.scale.yaml up -d --build
+# The default stack still runs one API process and does not read this file.
+# The database limit of 48 in compose.yaml is the budget for this topology
+# (3 × 12 + 2 + 10). Raise it before adding more replicas.
+services:
+  api:
+    deploy:
+      replicas: 3

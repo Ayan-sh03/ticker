@@ -16,6 +16,9 @@ try {
     docker compose --profile tools --profile observability config --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Compose validation failed.' }
 
+    docker compose -f compose.yaml -f compose.scale.yaml config --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Scaled Compose validation failed.' }
+
     Push-Location web
     try {
         # npm.cmd avoids the npm.ps1 shim that execution policies block on Windows.

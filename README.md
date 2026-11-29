@@ -126,10 +126,24 @@ The script runs `gofmt`, `go vet`, `go build`, `docker compose config`, and the 
 
 ```sh
 docker compose run --rm audit                      # check every database rule; exit code 1 if one fails
-docker compose --profile observability up -d       # Grafana on :3000, Prometheus on :9090
+docker compose --profile observability up -d       # Grafana on :3000, Prometheus on :9090 (one target per API replica)
 ```
 
-The edge refreshes API and web addresses through Docker DNS, so replacing either container does not require an edge restart. A single-instance restart still causes a brief outage while the service starts and DNS refreshes.
+The edge refreshes API and web addresses through Docker DNS, so replacing either container does not require an edge restart. With the default single API process, a restart still causes a brief outage while the process starts and DNS refreshes.
+
+### Run three API replicas
+
+`compose.scale.yaml` adds two more API processes to the default stack:
+
+```sh
+docker compose -f compose.yaml -f compose.scale.yaml up -d --build
+```
+
+Compose starts the API replicas first and starts the edge only after every replica passes its health check, so the edge never sends a request to a replica that is still starting. If one replica fails its health check at start, the edge does not start, and the healthy replicas serve nobody until the failing one is fixed or removed. On a running stack, a replica that crashes is restarted by `restart: unless-stopped` while the others keep serving.
+
+The database accepts 48 connections, which is the three-replica budget from `replicas × API_DB_MAX_CONNS + workers × WORKER_DB_MAX_CONNS + 10 = 3 × 12 + 2 + 10`. `compose.yaml` sets that limit, so `docker compose up -d --scale api=3` also fits without the override file. Raise the limit with the same rule before adding more replicas.
+
+Prometheus scrapes every replica separately, so each one keeps its own `instance` series. Read rate limits stay in process memory: with N replicas a client gets N times the read limit. Write limits use Redis and stay shared.
 
 ### Measure database saturation
 
