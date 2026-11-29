@@ -3,6 +3,8 @@ name: ticker
 x-backend: &backend
   restart: unless-stopped
   init: true
+  # Longer than DRAIN_DELAY (3 s) plus the API's 10 s shutdown timeout, so a
+  # restarted process finishes open requests before Docker sends SIGKILL.
   stop_grace_period: 15s
   environment: &backend-env
     DATABASE_URL: postgres://${POSTGRES_USER:-ticker}:${POSTGRES_PASSWORD:-ticker_dev}@db:5432/${POSTGRES_DB:-ticker}?sslmode=disable
@@ -64,6 +66,8 @@ services:
         APP: api
     environment:
       <<: *backend-env
+      # Seconds the API keeps serving after SIGTERM while the edge drops it.
+      DRAIN_DELAY: ${DRAIN_DELAY:-3}
       SIGNUP_SECRET: ${SIGNUP_SECRET:-dev-only-signup-secret-0123456789abc}
       # Without a Resend key, signup codes appear in the API log.
       RESEND_API_KEY: ${RESEND_API_KEY:-}

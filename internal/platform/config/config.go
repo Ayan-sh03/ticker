@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -25,6 +26,9 @@ type Config struct {
 	RateLimitSecret string
 	// ClientIPHeader names the header the deployment's own proxy sets to the client address.
 	ClientIPHeader string
+	// DrainDelay keeps the API serving after SIGTERM while the proxy drops this
+	// process from its pool. The listener closes after the delay.
+	DrainDelay time.Duration
 	// Signup stores verification codes in Redis. Without a Resend key, codes are
 	// written to the log, which the API allows only for plain-HTTP development.
 	SignupSecret string
@@ -40,6 +44,7 @@ func Load() (Config, error) {
 		PublicOrigin: "http://localhost:8080",
 		Metrics:      true,
 		RateLimits:   true,
+		DrainDelay:   3 * time.Second,
 		RedisURL:     os.Getenv("REDIS_URL"),
 		// Used only to sign device cookies and hash fingerprints.
 		RateLimitSecret: os.Getenv("RATE_LIMIT_SECRET"),
@@ -65,6 +70,13 @@ func Load() (Config, error) {
 			return Config{}, errors.New("DB_MAX_CONNS must be a positive integer")
 		}
 		cfg.DBMaxConns = int32(value)
+	}
+	if raw := os.Getenv("DRAIN_DELAY"); raw != "" {
+		seconds, err := strconv.Atoi(raw)
+		if err != nil || seconds < 0 {
+			return Config{}, errors.New("DRAIN_DELAY must be a non-negative number of seconds")
+		}
+		cfg.DrainDelay = time.Duration(seconds) * time.Second
 	}
 	if origin := os.Getenv("PUBLIC_ORIGIN"); origin != "" {
 		cfg.PublicOrigin = strings.TrimSuffix(origin, "/")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,8 +20,10 @@ import (
 	"ticker/internal/reservation"
 )
 
-// Router limits requests before any handler touches PostgreSQL. A nil limiter disables limits.
-func Router(pool *pgxpool.Pool, logger *slog.Logger, options identity.Options, metrics bool, limiter *ratelimit.Limiter) (http.Handler, error) {
+// Router limits requests before any handler touches PostgreSQL. A nil limiter
+// disables limits. draining is set before shutdown so readiness fails while the
+// proxy still sends requests to the old process.
+func Router(pool *pgxpool.Pool, logger *slog.Logger, options identity.Options, metrics bool, limiter *ratelimit.Limiter, draining *atomic.Bool) (http.Handler, error) {
 	sessions, err := identity.NewService(pool)
 	if err != nil {
 		return nil, err
@@ -30,6 +33,10 @@ func Router(pool *pgxpool.Pool, logger *slog.Logger, options identity.Options, m
 		respond(w, http.StatusOK, "ok")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if draining.Load() {
+			respond(w, http.StatusServiceUnavailable, "draining")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if err := pool.Ping(ctx); err != nil {
