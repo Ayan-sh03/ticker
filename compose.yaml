@@ -24,6 +24,12 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
+    # Connection budget. Keep
+    #   replicas × API_DB_MAX_CONNS + workers × WORKER_DB_MAX_CONNS + 10
+    # at or below max_connections. The default one-replica stack needs 24; 48
+    # covers the three-replica stack (3 × 12 + 2 + 10 = 48) built by
+    # compose.scale.yaml, so --scale api=3 also fits without that file.
+    command: ["postgres", "-c", "max_connections=48"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ticker}
       POSTGRES_USER: ${POSTGRES_USER:-ticker}

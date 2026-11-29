@@ -2,10 +2,17 @@ global:
   scrape_interval: 15s
 
 scrape_configs:
+  # Docker DNS returns one address for each API replica, so a scaled stack is
+  # scraped without a target list to edit. Prometheus labels each target with
+  # its own instance, the peer address, which keeps the series of one replica
+  # apart from the others even when they export the same metric names.
   - job_name: ticker-api
     metrics_path: /metrics
-    static_configs:
-      - targets: ["api:8080"]
+    dns_sd_configs:
+      - names: ["api"]
+        type: A
+        port: 8080
+        refresh_interval: 15s
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]

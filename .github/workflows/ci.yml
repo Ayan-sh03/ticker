@@ -53,7 +53,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate Compose
-        run: docker compose --profile tools --profile observability config --quiet
+        run: |
+          docker compose --profile tools --profile observability config --quiet
+          docker compose -f compose.yaml -f compose.scale.yaml config --quiet
       - name: Build images
         run: docker compose --profile tools build api worker web seed audit
 
