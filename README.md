@@ -145,6 +145,12 @@ The database accepts 48 connections, which is the three-replica budget from `rep
 
 Prometheus scrapes every replica separately, so each one keeps its own `instance` series. Read rate limits stay in process memory: with N replicas a client gets N times the read limit. Write limits use Redis and stay shared.
 
+### Restart and shutdown
+
+On `SIGTERM` the API marks `/readyz` unavailable and keeps serving for `DRAIN_DELAY` seconds (3 by default). The edge refreshes Docker DNS every second, so it stops sending new requests to that process during the delay. The API then closes its listener, waits up to 10 seconds for open requests, and logs `api shutting down` after the last one finishes. `compose.yaml` sets `stop_grace_period` to 15 seconds, which is longer than the delay plus the shutdown timeout.
+
+Requests that reached the process before the listener closed are answered normally. A process that dies without draining can still produce a 502 at the edge, and the edge does not repeat a sent POST. Retrying with the same `Idempotency-Key` returns the stored answer, so the retry cannot make a second hold.
+
 ### Measure database saturation
 
 With metrics enabled, `/api/metrics` includes database timings alongside the Go and rate-limit metrics. Collect before/after counter differences or use Prometheus `rate()` over the load window:

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -50,9 +51,10 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	var draining atomic.Bool
 	router, err := httpserver.Router(pool, logger, identity.Options{
 		PublicOrigin: cfg.PublicOrigin, CookieSecure: cfg.CookieSecure, Signups: newSignups(cfg, client, logger),
-	}, cfg.Metrics, limiter)
+	}, cfg.Metrics, limiter, &draining)
 	if err != nil {
 		return err
 	}
@@ -79,13 +81,19 @@ func run(logger *slog.Logger) error {
 		}
 		return err
 	case <-ctx.Done():
-		logger.Info("api shutting down")
+		// Readiness fails first, then the delay lets the proxy drop this process
+		// before the listener closes. Open requests keep running until Shutdown
+		// returns, so the log below follows the last of them.
+		draining.Store(true)
+		logger.Info("api draining", "delay", cfg.DrainDelay.String())
+		time.Sleep(cfg.DrainDelay)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			_ = server.Close()
 			return err
 		}
+		logger.Info("api shutting down")
 		return nil
 	}
 }
